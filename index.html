@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+
+        <select id="mode" class="border p-2 rounded">
+          <option>Cash</option>
+          <option>Cheque</option>
+          <option>UPI</option>
+          <option>Bank Transfer</option>
+        </select>
+
+        <input id="amount" type="number" class="border p-2 rounded" placeholder="Amount">
+
+      </div>
+
+      <textarea id="remarks" class="border p-2 rounded w-full mt-4" placeholder="Remarks"></textarea>
+
+      <button onclick="addTransaction()" class="bg-black text-white px-4 py-2 rounded mt-4">
+        Submit
+      </button>
+    </div>
+
+  </div>
+
+<script>
+
+const API_URL = 'https://script.google.com/macros/s/AKfycbwXkE1uDX4iiV8opCCOeKFrpTqFvLLJPJvwh1WwQZCxKCShhByFhaNhc9m72v--d8Lr/exec';
+
+async function loadDashboard() {
+  const response = await fetch(API_URL + '?action=dashboard');
+  const data = await response.json();
+
+  document.getElementById('students').innerText = data.students;
+  document.getElementById('income').innerText = data.income;
+  document.getElementById('expense').innerText = data.expense;
+  document.getElementById('balance').innerText = data.balance;
+}
+
+async function addTransaction() {
+
+  const payload = {
+    action: 'addTransaction',
+    txnId: document.getElementById('txnId').value,
+    date: document.getElementById('date').value,
+    type: document.getElementById('type').value,
+    category: document.getElementById('category').value,
+    name: document.getElementById('name').value,
+    description: document.getElementById('description').value,
+    mode: document.getElementById('mode').value,
+    amount: document.getElementById('amount').value,
+    remarks: document.getElementById('remarks').value
+  };
+
+  const response = await fetch(API_URL, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+
+  const data = await response.json();
+
+  alert(data.message);
+
+  loadDashboard();
+}
+
+loadDashboard();
+
+</script>
+
+</body>
+</html>
