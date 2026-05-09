@@ -1,69 +1,548 @@
-<!DOCTYPE html>
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  LayoutDashboard, 
+  Users, 
+  ArrowLeftRight, 
+  Building2, 
+  UserSquare2, 
+  ClipboardList, 
+  Search, 
+  Plus, 
+  Menu, 
+  X, 
+  TrendingUp, 
+  TrendingDown, 
+  Wallet,
+  ChevronRight,
+  Filter,
+  Loader2,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  Save,
+  Trash2,
+  Info
+} from 'lucide-react';
 
-        <select id="mode" class="border p-2 rounded">
-          <option>Cash</option>
-          <option>Cheque</option>
-          <option>UPI</option>
-          <option>Bank Transfer</option>
-        </select>
+// --- CONFIGURATION ---
+const API_URL = "https://script.google.com/macros/s/AKfycbwXkE1uDX4iiV8opCCOeKFrpTqFvLLJPJvwh1WwQZCxKCShhByFhaNhc9m72v--d8Lr/exec"; 
+const APP_NAME = "Madrasa Yusufiyah";
 
-        <input id="amount" type="number" class="border p-2 rounded" placeholder="Amount">
+const App = () => {
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [data, setData] = useState({
+    STUDENTS: [],
+    TRANSACTIONS: [],
+    INFRA: [],
+    STAFF: [],
+    TASKS: []
+  });
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [modalState, setModalState] = useState({ open: false, type: null }); // type: 'student' | 'transaction' | 'task'
+  const [notification, setNotification] = useState(null);
 
-      </div>
+  // Fetch all data from Google Sheets
+  useEffect(() => {
+    fetchData();
+  }, []);
 
-      <textarea id="remarks" class="border p-2 rounded w-full mt-4" placeholder="Remarks"></textarea>
-
-      <button onclick="addTransaction()" class="bg-black text-white px-4 py-2 rounded mt-4">
-        Submit
-      </button>
-    </div>
-
-  </div>
-
-<script>
-
-const API_URL = 'https://script.google.com/macros/s/AKfycbwXkE1uDX4iiV8opCCOeKFrpTqFvLLJPJvwh1WwQZCxKCShhByFhaNhc9m72v--d8Lr/exec';
-
-async function loadDashboard() {
-  const response = await fetch(API_URL + '?action=dashboard');
-  const data = await response.json();
-
-  document.getElementById('students').innerText = data.students;
-  document.getElementById('income').innerText = data.income;
-  document.getElementById('expense').innerText = data.expense;
-  document.getElementById('balance').innerText = data.balance;
-}
-
-async function addTransaction() {
-
-  const payload = {
-    action: 'addTransaction',
-    txnId: document.getElementById('txnId').value,
-    date: document.getElementById('date').value,
-    type: document.getElementById('type').value,
-    category: document.getElementById('category').value,
-    name: document.getElementById('name').value,
-    description: document.getElementById('description').value,
-    mode: document.getElementById('mode').value,
-    amount: document.getElementById('amount').value,
-    remarks: document.getElementById('remarks').value
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch(`${API_URL}?action=getAll`);
+      const result = await response.json();
+      setData({
+        STUDENTS: result.STUDENTS || [],
+        TRANSACTIONS: result.TRANSACTIONS || [],
+        INFRA: result.INFRA || [],
+        STAFF: result.STAFF || [],
+        TASKS: result.TASKS || []
+      });
+    } catch (error) {
+      console.error("Error fetching data:", error);
+      showNotification("Failed to load data. Please check your connection.", "error");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const response = await fetch(API_URL, {
-    method: 'POST',
-    body: JSON.stringify(payload)
-  });
+  const showNotification = (message, type = "success") => {
+    setNotification({ message, type });
+    setTimeout(() => setNotification(null), 4000);
+  };
 
-  const data = await response.json();
+  const submitData = async (sheetName, rowData) => {
+    setSubmitting(true);
+    try {
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        mode: 'no-cors', // Apps Script requires no-cors for simple POSTs
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sheetName, rowData })
+      });
+      
+      showNotification(`${sheetName} entry saved successfully!`);
+      setModalState({ open: false, type: null });
+      fetchData(); // Refresh
+    } catch (error) {
+      showNotification("Error saving data. Please try again.", "error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
-  alert(data.message);
+  // --- ANALYTICS ---
+  const stats = useMemo(() => {
+    const income = data.TRANSACTIONS
+      .filter(t => t.Type === 'Income')
+      .reduce((sum, t) => sum + (parseFloat(t.Amount) || 0), 0);
+    
+    const expense = data.TRANSACTIONS
+      .filter(t => t.Type === 'Expense')
+      .reduce((sum, t) => sum + (parseFloat(t.Amount) || 0), 0);
 
-  loadDashboard();
-}
+    const pendingFees = data.STUDENTS
+      .reduce((sum, s) => sum + (parseFloat(s.Pending) || 0), 0);
 
-loadDashboard();
+    const openTasks = data.TASKS
+      .filter(t => t.Status !== 'Completed').length;
 
-</script>
+    return {
+      totalStudents: data.STUDENTS.length,
+      income,
+      expense,
+      balance: income - expense,
+      pendingFees,
+      openTasks
+    };
+  }, [data]);
 
-</body>
-</html>
+  const menuItems = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'students', label: 'Students', icon: Users },
+    { id: 'transactions', label: 'Finance', icon: ArrowLeftRight },
+    { id: 'infra', label: 'Assets & Infra', icon: Building2 },
+    { id: 'staff', label: 'Staff & HR', icon: UserSquare2 },
+    { id: 'tasks', label: 'Tasks', icon: ClipboardList },
+  ];
+
+  // --- UI COMPONENTS ---
+  const Card = ({ children, className = "" }) => (
+    <div className={`bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden ${className}`}>
+      {children}
+    </div>
+  );
+
+  const StatCard = ({ title, value, icon: Icon, colorClass, subtitle }) => (
+    <Card className="p-5 flex flex-col justify-between h-32">
+      <div className="flex justify-between items-start">
+        <div>
+          <p className="text-sm font-medium text-slate-500 uppercase tracking-wider">{title}</p>
+          <h3 className="text-2xl font-bold text-slate-900 mt-1">{value}</h3>
+        </div>
+        <div className={`p-2 rounded-xl ${colorClass}`}>
+          <Icon size={20} className="text-white" />
+        </div>
+      </div>
+      {subtitle && <p className="text-xs text-slate-400 mt-2">{subtitle}</p>}
+    </Card>
+  );
+
+  const Modal = ({ title, children, onClose }) => (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+      <div className="bg-white rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto shadow-2xl">
+        <div className="p-6 border-b border-slate-100 flex justify-between items-center sticky top-0 bg-white z-10">
+          <h3 className="text-xl font-bold text-slate-800">{title}</h3>
+          <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-lg"><X size={20}/></button>
+        </div>
+        <div className="p-6">{children}</div>
+      </div>
+    </div>
+  );
+
+  // --- VIEWS ---
+
+  const DashboardView = () => (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard title="Students" value={stats.totalStudents} icon={Users} colorClass="bg-emerald-600" subtitle="Enrolled total" />
+        <StatCard title="Balance" value={`₹${stats.balance.toLocaleString()}`} icon={Wallet} colorClass="bg-blue-600" subtitle={`Inc: ₹${stats.income.toLocaleString()}`} />
+        <StatCard title="Pending Fees" value={`₹${stats.pendingFees.toLocaleString()}`} icon={TrendingDown} colorClass="bg-rose-600" subtitle="Awaiting" />
+        <StatCard title="Open Tasks" value={stats.openTasks} icon={ClipboardList} colorClass="bg-amber-500" subtitle="Due soon" />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card className="p-6">
+          <div className="flex justify-between items-center mb-6">
+            <h3 className="font-bold text-lg text-slate-800">Recent Transactions</h3>
+            <button onClick={() => setActiveTab('transactions')} className="text-emerald-600 text-sm font-medium flex items-center">View All <ChevronRight size={16} /></button>
+          </div>
+          <div className="space-y-4">
+            {data.TRANSACTIONS.slice(0, 5).map((txn, i) => (
+              <div key={i} className="flex items-center justify-between p-3 rounded-xl hover:bg-slate-50">
+                <div className="flex items-center gap-3">
+                  <div className={`p-2 rounded-lg ${txn.Type === 'Income' ? 'bg-emerald-100 text-emerald-600' : 'bg-rose-100 text-rose-600'}`}>
+                    {txn.Type === 'Income' ? <TrendingUp size={18} /> : <TrendingDown size={18} />}
+                  </div>
+                  <div>
+                    <p className="font-semibold text-sm text-slate-800">{txn.Name || 'General'}</p>
+                    <p className="text-[10px] text-slate-400 uppercase font-bold">{txn.Category} • {txn.Date}</p>
+                  </div>
+                </div>
+                <p className={`font-bold ${txn.Type === 'Income' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                  {txn.Type === 'Income' ? '+' : '-'}₹{parseFloat(txn.Amount).toLocaleString()}
+                </p>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        <Card className="p-6">
+          <div className="flex justify-between items-center mb-6">
+            <h3 className="font-bold text-lg text-slate-800">Operational Tasks</h3>
+            <button onClick={() => setActiveTab('tasks')} className="text-emerald-600 text-sm font-medium flex items-center">Manage <ChevronRight size={16} /></button>
+          </div>
+          <div className="space-y-4">
+            {data.TASKS.filter(t => t.Status !== 'Completed').slice(0, 5).map((task, i) => (
+              <div key={i} className={`flex items-start gap-3 p-3 border-l-4 ${task.Priority === 'High' ? 'border-rose-500 bg-rose-50' : 'border-amber-400 bg-amber-50'} rounded-r-xl`}>
+                <div className="mt-1">
+                  {task.Priority === 'High' ? <AlertCircle size={18} className="text-rose-600" /> : <Clock size={18} className="text-amber-600" />}
+                </div>
+                <div>
+                  <p className="font-semibold text-sm text-slate-800">{task.Task}</p>
+                  <p className="text-[10px] text-slate-500 font-bold uppercase tracking-tight">Deadline: {task.Deadline} • {task['Assigned To']}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+
+  const StudentsView = () => {
+    const filtered = data.STUDENTS.filter(s => 
+      s['Student Name']?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      s.ITS?.toString().includes(searchTerm) ||
+      s.Class?.toString().includes(searchTerm)
+    );
+
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-col md:flex-row gap-4 justify-between items-center">
+          <div className="relative w-full md:w-96">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+            <input type="text" placeholder="Search Student, ITS, Class..." className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+          </div>
+          <button onClick={() => setModalState({ open: true, type: 'student' })} className="w-full md:w-auto bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold flex items-center justify-center gap-2 shadow-lg shadow-emerald-100">
+            <Plus size={20} /> Add Student
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filtered.map((s, i) => (
+            <Card key={i} className="p-5 hover:border-emerald-200 transition-all group">
+              <div className="flex justify-between items-start">
+                <div>
+                  <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded uppercase tracking-wider">Class {s.Class}</span>
+                  <h4 className="font-bold text-slate-800 mt-1.5 leading-tight">{s['Student Name']}</h4>
+                  <div className="flex gap-3 mt-1">
+                    <p className="text-xs text-slate-400 font-medium italic">ITS: {s.ITS}</p>
+                    <p className="text-xs text-slate-400 font-medium italic">HOF: {s['HOF ITS']}</p>
+                  </div>
+                </div>
+                <div className={`px-2 py-1 rounded text-[10px] font-black uppercase ${s.Status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{s.Status}</div>
+              </div>
+              
+              <div className="mt-6 flex justify-between items-end border-t border-slate-50 pt-4">
+                <div>
+                  <p className="text-[10px] text-slate-400 uppercase font-black tracking-widest">Pending Dues</p>
+                  <p className={`text-lg font-black ${parseFloat(s.Pending) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>₹{parseFloat(s.Pending || 0).toLocaleString()}</p>
+                </div>
+                <button className="text-emerald-600 p-2 hover:bg-emerald-50 rounded-xl transition-colors"><ChevronRight size={20} /></button>
+              </div>
+            </Card>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  const TransactionsView = () => (
+    <div className="space-y-4">
+      <div className="flex flex-col md:flex-row gap-4 justify-between items-center">
+        <h2 className="text-xl font-black text-slate-800 tracking-tight">Financial Ledger</h2>
+        <button onClick={() => setModalState({ open: true, type: 'transaction' })} className="w-full md:w-auto bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold flex items-center justify-center gap-2 shadow-lg shadow-emerald-100">
+          <Plus size={20} /> Record Entry
+        </button>
+      </div>
+      
+      <Card className="overflow-x-auto">
+        <table className="w-full text-left">
+          <thead className="bg-slate-50 border-b border-slate-100">
+            <tr>
+              <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Date</th>
+              <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Name / Description</th>
+              <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Type</th>
+              <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Amount</th>
+              <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">Mode</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-50">
+            {data.TRANSACTIONS.map((t, i) => (
+              <tr key={i} className="hover:bg-slate-50/50">
+                <td className="px-6 py-4 text-xs font-bold text-slate-500">{t.Date}</td>
+                <td className="px-6 py-4">
+                  <p className="text-sm font-bold text-slate-800">{t.Name}</p>
+                  <p className="text-[10px] text-slate-400 font-medium">{t.Category} • {t.Description}</p>
+                </td>
+                <td className="px-6 py-4">
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${t.Type === 'Income' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>{t.Type}</span>
+                </td>
+                <td className={`px-6 py-4 text-sm font-black ${t.Type === 'Income' ? 'text-emerald-600' : 'text-rose-600'}`}>₹{parseFloat(t.Amount).toLocaleString()}</td>
+                <td className="px-6 py-4 text-[10px] font-black text-slate-500 uppercase">{t.Mode}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+    </div>
+  );
+
+  const InfraView = () => (
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {data.INFRA.map((item, i) => (
+        <Card key={i} className="p-5">
+          <div className="flex justify-between items-start">
+            <span className="px-2 py-0.5 bg-slate-100 text-slate-500 rounded text-[10px] font-black uppercase">{item.Area}</span>
+            <div className={`w-2 h-2 rounded-full ${item.Status === 'Completed' ? 'bg-emerald-500' : 'bg-amber-500'}`}></div>
+          </div>
+          <h4 className="font-bold text-slate-800 mt-2">{item.Item}</h4>
+          <p className="text-xs text-slate-400 mt-1 italic">{item.Remarks}</p>
+          <div className="mt-4 flex justify-between items-center text-[10px] font-black uppercase tracking-wider text-slate-500">
+            <span>Qty: {item.Qty}</span>
+            <span className={item.Priority === 'High' ? 'text-rose-500' : ''}>Prio: {item.Priority}</span>
+          </div>
+        </Card>
+      ))}
+    </div>
+  );
+
+  const StaffView = () => (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {data.STAFF.map((staff, i) => (
+        <Card key={i} className="p-5 flex items-center gap-4">
+          <div className="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center text-slate-400"><UserSquare2 size={24}/></div>
+          <div className="flex-1">
+            <h4 className="font-bold text-slate-800">{staff['Staff Name']}</h4>
+            <p className="text-[10px] text-slate-400 font-bold uppercase">{staff.Role} • Joined {staff['Joining Date']}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs font-black text-emerald-600">₹{parseFloat(staff['Monthly Salary']).toLocaleString()}</p>
+            <span className="text-[10px] font-bold text-slate-400 uppercase">{staff.Status}</span>
+          </div>
+        </Card>
+      ))}
+    </div>
+  );
+
+  const TasksView = () => (
+    <div className="space-y-3">
+      {data.TASKS.map((task, i) => (
+        <Card key={i} className={`p-4 flex items-center justify-between group`}>
+          <div className="flex items-center gap-4">
+            <div className={`p-2 rounded-xl ${task.Status === 'Completed' ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-100 text-slate-400'}`}>
+              {task.Status === 'Completed' ? <CheckCircle2 size={20}/> : <Clock size={20}/>}
+            </div>
+            <div>
+              <p className={`font-bold ${task.Status === 'Completed' ? 'text-slate-400 line-through' : 'text-slate-800'}`}>{task.Task}</p>
+              <p className="text-[10px] text-slate-400 font-bold uppercase">{task['Assigned To']} • Deadline: {task.Deadline}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded ${task.Priority === 'High' ? 'bg-rose-100 text-rose-600' : 'bg-slate-100 text-slate-400'}`}>{task.Priority}</span>
+            <button className="opacity-0 group-hover:opacity-100 text-slate-300 hover:text-rose-500 transition-all"><Trash2 size={16}/></button>
+          </div>
+        </Card>
+      ))}
+    </div>
+  );
+
+  // --- FORMS ---
+
+  const StudentForm = () => {
+    const [formData, setFormData] = useState({
+      'Student Name': '', Class: '', ITS: '', 'HOF ITS': '', 'Parent Mobile': '', 'Fees Total': '', Status: 'Active', 'Academic Year': '2026-27'
+    });
+
+    return (
+      <form onSubmit={(e) => { e.preventDefault(); submitData('STUDENTS', Object.values(formData)); }} className="space-y-4">
+        <div className="grid grid-cols-2 gap-4">
+          <div className="col-span-2">
+            <label className="text-[10px] font-black uppercase text-slate-400 mb-1 block">Full Name</label>
+            <input required className="w-full p-3 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-emerald-500" value={formData['Student Name']} onChange={e => setFormData({...formData, 'Student Name': e.target.value})}/>
+          </div>
+          <div>
+            <label className="text-[10px] font-black uppercase text-slate-400 mb-1 block">Class</label>
+            <input required type="number" className="w-full p-3 rounded-xl border border-slate-200 outline-none" value={formData.Class} onChange={e => setFormData({...formData, Class: e.target.value})}/>
+          </div>
+          <div>
+            <label className="text-[10px] font-black uppercase text-slate-400 mb-1 block">ITS No.</label>
+            <input required className="w-full p-3 rounded-xl border border-slate-200 outline-none" value={formData.ITS} onChange={e => setFormData({...formData, ITS: e.target.value})}/>
+          </div>
+        </div>
+        <button type="submit" disabled={submitting} className="w-full bg-emerald-600 text-white p-4 rounded-xl font-bold flex items-center justify-center gap-2 disabled:opacity-50">
+          {submitting ? <Loader2 className="animate-spin" /> : <Save size={20} />}
+          Save Student Record
+        </button>
+      </form>
+    );
+  };
+
+  const TransactionForm = () => {
+    const [formData, setFormData] = useState({
+      Date: new Date().toISOString().split('T')[0], Type: 'Income', Category: 'Fees', Name: '', Description: '', Mode: 'Cash', Amount: '', Remarks: ''
+    });
+
+    return (
+      <form onSubmit={(e) => { e.preventDefault(); submitData('TRANSACTIONS', Object.values(formData)); }} className="space-y-4">
+        <div className="grid grid-cols-2 gap-4">
+          <div className="col-span-2 flex gap-2 p-1 bg-slate-100 rounded-xl">
+            {['Income', 'Expense'].map(type => (
+              <button key={type} type="button" onClick={() => setFormData({...formData, Type: type})} className={`flex-1 py-2 rounded-lg font-bold text-sm transition-all ${formData.Type === type ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-400'}`}>{type}</button>
+            ))}
+          </div>
+          <div>
+            <label className="text-[10px] font-black uppercase text-slate-400 mb-1 block">Amount (₹)</label>
+            <input required type="number" className="w-full p-3 rounded-xl border border-slate-200 outline-none" value={formData.Amount} onChange={e => setFormData({...formData, Amount: e.target.value})}/>
+          </div>
+          <div>
+            <label className="text-[10px] font-black uppercase text-slate-400 mb-1 block">Date</label>
+            <input required type="date" className="w-full p-3 rounded-xl border border-slate-200 outline-none" value={formData.Date} onChange={e => setFormData({...formData, Date: e.target.value})}/>
+          </div>
+          <div className="col-span-2">
+            <label className="text-[10px] font-black uppercase text-slate-400 mb-1 block">Payer/Payee Name</label>
+            <input required className="w-full p-3 rounded-xl border border-slate-200 outline-none" value={formData.Name} onChange={e => setFormData({...formData, Name: e.target.value})}/>
+          </div>
+        </div>
+        <button type="submit" disabled={submitting} className="w-full bg-emerald-600 text-white p-4 rounded-xl font-bold flex items-center justify-center gap-2 disabled:opacity-50">
+          {submitting ? <Loader2 className="animate-spin" /> : <Save size={20} />}
+          Record Transaction
+        </button>
+      </form>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row text-slate-900 font-sans selection:bg-emerald-100 selection:text-emerald-900">
+      
+      {/* Notifications */}
+      {notification && (
+        <div className={`fixed top-4 right-4 z-[100] px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-top-4 ${notification.type === 'error' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`}>
+          {notification.type === 'error' ? <AlertCircle size={20}/> : <CheckCircle2 size={20}/>}
+          <p className="font-bold text-sm">{notification.message}</p>
+        </div>
+      )}
+
+      {/* Sidebar */}
+      <aside className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-slate-100 transform ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} transition-transform md:translate-x-0 md:static`}>
+        <div className="h-full flex flex-col p-6">
+          <div className="flex items-center gap-3 mb-10">
+            <div className="w-10 h-10 bg-emerald-600 rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-emerald-100">Y</div>
+            <div>
+              <h1 className="font-black text-lg leading-tight tracking-tighter uppercase">{APP_NAME}</h1>
+              <p className="text-[10px] text-slate-400 font-bold tracking-widest uppercase">Management</p>
+            </div>
+          </div>
+
+          <nav className="flex-1 space-y-1">
+            {menuItems.map((item) => (
+              <button key={item.id} onClick={() => { setActiveTab(item.id); setSidebarOpen(false); }} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${activeTab === item.id ? 'bg-emerald-600 text-white shadow-xl shadow-emerald-100' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'}`}>
+                <item.icon size={18} className={activeTab === item.id ? 'animate-pulse' : ''} />
+                <span className="font-bold text-sm">{item.label}</span>
+              </button>
+            ))}
+          </nav>
+        </div>
+      </aside>
+
+      {/* Mobile Nav */}
+      <header className="md:hidden flex items-center justify-between p-4 bg-white border-b border-slate-100 sticky top-0 z-40">
+        <div className="flex items-center gap-2">
+           <div className="w-8 h-8 bg-emerald-600 rounded-lg flex items-center justify-center text-white font-black text-sm uppercase">Y</div>
+           <h1 className="font-black text-sm tracking-tight">{APP_NAME}</h1>
+        </div>
+        <button onClick={() => setSidebarOpen(true)} className="p-2 text-slate-600 hover:bg-slate-50 rounded-lg"><Menu size={24} /></button>
+      </header>
+
+      {sidebarOpen && <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 md:hidden" onClick={() => setSidebarOpen(false)} />}
+
+      {/* Main Content */}
+      <main className="flex-1 p-4 md:p-8 lg:p-12">
+        <div className="max-w-6xl mx-auto">
+          <div className="mb-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div>
+              <h2 className="text-3xl font-black text-slate-900 capitalize tracking-tight">{activeTab}</h2>
+              <p className="text-slate-400 text-sm font-medium mt-1">Operational control for the 2026-27 session.</p>
+            </div>
+            <div className="flex items-center gap-3">
+              <button onClick={fetchData} className="p-3 rounded-xl border border-slate-200 text-slate-600 bg-white hover:bg-slate-50 transition-colors shadow-sm">
+                {loading ? <Loader2 className="animate-spin" size={20} /> : <Clock size={20} />}
+              </button>
+              <div className="hidden sm:block text-right">
+                <p className="text-[10px] font-black text-slate-300 uppercase leading-none tracking-widest">Server Status</p>
+                <div className="flex items-center gap-1.5 mt-1 justify-end">
+                   <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
+                   <p className="text-xs font-black text-slate-700">Online</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="h-96 flex flex-col items-center justify-center gap-4">
+              <div className="relative">
+                <div className="w-16 h-16 border-4 border-slate-100 rounded-full"></div>
+                <div className="w-16 h-16 border-4 border-emerald-600 border-t-transparent rounded-full animate-spin absolute inset-0"></div>
+              </div>
+              <p className="font-bold text-slate-400 animate-pulse">Synchronizing Data...</p>
+            </div>
+          ) : (
+            <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
+              {activeTab === 'dashboard' && <DashboardView />}
+              {activeTab === 'students' && <StudentsView />}
+              {activeTab === 'transactions' && <TransactionsView />}
+              {activeTab === 'infra' && <InfraView />}
+              {activeTab === 'staff' && <StaffView />}
+              {activeTab === 'tasks' && <TasksView />}
+            </div>
+          )}
+        </div>
+      </main>
+
+      {/* Modals */}
+      {modalState.open && (
+        <Modal 
+          title={modalState.type === 'student' ? 'Register New Student' : 'Record Financial Transaction'} 
+          onClose={() => setModalState({ open: false, type: null })}
+        >
+          {modalState.type === 'student' ? <StudentForm /> : <TransactionForm />}
+        </Modal>
+      )}
+
+      {/* Mobile Quick Action FAB */}
+      <button 
+        onClick={() => setModalState({ open: true, type: 'transaction' })} 
+        className="md:hidden fixed bottom-6 right-6 w-16 h-16 bg-emerald-600 text-white rounded-2xl shadow-2xl shadow-emerald-200 flex items-center justify-center hover:scale-105 active:scale-95 transition-transform z-30"
+      >
+        <Plus size={28} />
+      </button>
+    </div>
+  );
+};
+
+export default App;
